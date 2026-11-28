@@ -1,0 +1,39 @@
+#prompt_wipe_settings .pw-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0;
+    font-size: 0.9em;
+}
+
+#prompt_wipe_settings .pw-row select {
+    flex: 1;
+    font-size: 0.9em;
+}
+
+#prompt_wipe_settings .pw-buttons {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+#prompt_wipe_settings .pw-buttons .menu_button {
+    font-size: 0.85em;
+    padding: 4px 8px;
+    width: auto;
+}
+
+#prompt_wipe_settings .pw-buttons .menu_button i {
+    font-size: 0.85em;
+}
+
+#prompt_wipe_settings .pw-danger {
+    color: var(--warning, #e57373);
+}
+
+#prompt_wipe_settings .pw-hint {
+    font-size: 0.8em;
+    opacity: 0.7;
+    margin-top: 4px;
+}
