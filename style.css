@@ -3,29 +3,69 @@
     align-items: center;
     gap: 6px;
     margin: 4px 0;
-    font-size: 0.9em;
-}
-
-#prompt_wipe_settings .pw-row select {
-    flex: 1;
-    font-size: 0.9em;
+    font-size: 0.85em;
 }
 
 #prompt_wipe_settings .pw-buttons {
     display: flex;
-    gap: 6px;
+    gap: 4px;
     flex-wrap: wrap;
-    margin-top: 6px;
+    margin: 6px 0;
 }
 
 #prompt_wipe_settings .pw-buttons .menu_button {
-    font-size: 0.85em;
-    padding: 4px 8px;
+    font-size: 0.8em;
+    padding: 3px 7px;
     width: auto;
+    margin: 0;
 }
 
 #prompt_wipe_settings .pw-buttons .menu_button i {
     font-size: 0.85em;
+}
+
+#prompt_wipe_settings .pw-list {
+    max-height: 260px;
+    overflow-y: auto;
+    border: 1px solid var(--SmartThemeBorderColor, #444);
+    border-radius: 6px;
+    padding: 4px 6px;
+}
+
+#prompt_wipe_settings .pw-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85em;
+    padding: 3px 0;
+}
+
+#prompt_wipe_settings .pw-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#prompt_wipe_settings .pw-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #777;
+    flex-shrink: 0;
+}
+
+#prompt_wipe_settings .pw-dot.on {
+    background: #6cc070;
+}
+
+#prompt_wipe_settings .pw-empty .pw-name {
+    opacity: 0.5;
+}
+
+#prompt_wipe_settings .pw-tag {
+    font-size: 0.75em;
+    opacity: 0.6;
 }
 
 #prompt_wipe_settings .pw-danger {
@@ -33,7 +73,7 @@
 }
 
 #prompt_wipe_settings .pw-hint {
-    font-size: 0.8em;
+    font-size: 0.75em;
     opacity: 0.7;
     margin-top: 4px;
 }

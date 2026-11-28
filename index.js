@@ -9,30 +9,25 @@ const html = `
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
-            <div class="pw-row">
-                <label for="pw_scope">대상</label>
-                <select id="pw_scope">
-                    <option value="all">전체 프롬프트</option>
-                    <option value="enabled">켜진 토글만</option>
-                    <option value="disabled">꺼진 토글만</option>
-                </select>
+            <div class="pw-buttons">
+                <div id="pw_refresh" class="menu_button"><i class="fa-solid fa-rotate"></i> 목록 새로고침</div>
+                <div id="pw_all" class="menu_button">전체</div>
+                <div id="pw_enabled" class="menu_button">켜진 것만</div>
+                <div id="pw_none" class="menu_button">해제</div>
             </div>
+            <div id="pw_list" class="pw-list"></div>
             <label class="checkbox_label pw-row">
                 <input id="pw_backup" type="checkbox" checked>
                 <span>실행 전 백업(JSON) 다운로드</span>
             </label>
             <div class="pw-buttons">
-                <div id="pw_clear" class="menu_button">
-                    <i class="fa-solid fa-eraser"></i> 내용만 비우기
-                </div>
-                <div id="pw_delete" class="menu_button pw-danger">
-                    <i class="fa-solid fa-trash"></i> 커스텀 프롬프트 삭제
+                <div id="pw_clear" class="menu_button pw-danger">
+                    <i class="fa-solid fa-eraser"></i> 선택한 항목 내용 비우기
                 </div>
             </div>
             <div class="pw-hint">
-                내용만 비우기: 토글은 남기고 텍스트만 지움 (마커 제외)<br>
-                삭제: 직접 만든 프롬프트를 목록에서 제거 (Main·NSFW·Jailbreak 등 기본 항목과 마커는 유지)<br>
-                프리셋 파일에 반영하려면 끝나고 프리셋 저장(업데이트) 눌러줘
+                토글 자체는 그대로 두고 안의 텍스트만 지워.<br>
+                프리셋 파일에 반영하려면 끝나고 프리셋 저장(업데이트) 눌러줘.
             </div>
         </div>
     </div>
@@ -46,26 +41,53 @@ function getManager() {
     return promptManager;
 }
 
-function getTargets(m, scope) {
-    const prompts = m.serviceSettings.prompts;
-    if (scope === 'all') return prompts.slice();
-
+function getEnabledMap(m) {
     const order = m.getPromptOrderForCharacter(m.activeCharacter) || [];
-    const wantEnabled = scope === 'enabled';
-    const ids = new Set(order.filter(e => !!e.enabled === wantEnabled).map(e => e.identifier));
-    return prompts.filter(p => ids.has(p.identifier));
+    return new Map(order.map(e => [e.identifier, !!e.enabled]));
 }
 
-function canDelete(m, p) {
-    if (typeof m.isPromptDeletionAllowed === 'function') return m.isPromptDeletionAllowed(p) === true;
-    return p.system_prompt !== true && !p.marker;
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function renderList() {
+    const $list = $('#pw_list');
+    const m = promptManager;
+    if (!m || !m.serviceSettings || !Array.isArray(m.serviceSettings.prompts)) {
+        $list.html('<div class="pw-hint">Chat Completion API에서만 목록이 보여요.</div>');
+        return;
+    }
+
+    const enabled = getEnabledMap(m);
+    const order = (m.getPromptOrderForCharacter(m.activeCharacter) || []).map(e => e.identifier);
+    const prompts = m.serviceSettings.prompts.filter(p => !p.marker);
+    // 프롬프트 매니저에 보이는 순서대로, 순서에 없는 건 뒤로
+    prompts.sort((a, b) => {
+        const ia = order.indexOf(a.identifier);
+        const ib = order.indexOf(b.identifier);
+        return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+    });
+
+    if (!prompts.length) {
+        $list.html('<div class="pw-hint">프롬프트가 없어요.</div>');
+        return;
+    }
+
+    $list.html(prompts.map(p => {
+        const on = enabled.get(p.identifier) === true;
+        const empty = !p.content || !String(p.content).trim();
+        return `
+        <label class="checkbox_label pw-item${empty ? ' pw-empty' : ''}">
+            <input type="checkbox" class="pw-check" data-id="${escapeHtml(p.identifier)}" data-on="${on}">
+            <span class="pw-dot ${on ? 'on' : ''}"></span>
+            <span class="pw-name">${escapeHtml(p.name || p.identifier)}</span>
+            ${empty ? '<span class="pw-tag">비어있음</span>' : ''}
+        </label>`;
+    }).join(''));
 }
 
 function downloadBackup(m) {
-    const data = {
-        prompts: m.serviceSettings.prompts,
-        prompt_order: m.serviceSettings.prompt_order,
-    };
+    const data = { prompts: m.serviceSettings.prompts, prompt_order: m.serviceSettings.prompt_order };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -78,55 +100,48 @@ function downloadBackup(m) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function commit(m) {
-    m.render();
-    await m.saveServiceSettings();
-}
-
-async function run(mode) {
+async function clearSelected() {
     const m = getManager();
     if (!m) return;
 
-    const scope = String($('#pw_scope').val());
-    let targets = getTargets(m, scope);
-    targets = mode === 'clear'
-        ? targets.filter(p => !p.marker)
-        : targets.filter(p => canDelete(m, p));
+    const ids = new Set($('#pw_list .pw-check:checked').map((_, el) => $(el).data('id')).get().map(String));
+    const targets = m.serviceSettings.prompts.filter(p => ids.has(p.identifier) && !p.marker);
 
     if (!targets.length) {
-        toastr.info('해당하는 프롬프트가 없어요.');
+        toastr.info('체크한 항목이 없어요.');
         return;
     }
 
-    const verb = mode === 'clear' ? '내용을 비울까요' : '삭제할까요';
-    const names = targets.slice(0, 8).map(p => `• ${p.name || p.identifier}`).join('<br>');
-    const more = targets.length > 8 ? `<br>…외 ${targets.length - 8}개` : '';
+    const names = targets.slice(0, 10).map(p => `• ${escapeHtml(p.name || p.identifier)}`).join('<br>');
+    const more = targets.length > 10 ? `<br>…외 ${targets.length - 10}개` : '';
     const ok = await callGenericPopup(
-        `<b>${targets.length}개 프롬프트의 ${verb}?</b><br><br><small>${names}${more}</small>`,
+        `<b>${targets.length}개 토글의 내용을 비울까요?</b><br><small>토글은 그대로 남아요.</small><br><br><small>${names}${more}</small>`,
         POPUP_TYPE.CONFIRM,
     );
     if (!ok) return;
 
     if ($('#pw_backup').prop('checked')) downloadBackup(m);
 
-    if (mode === 'clear') {
-        targets.forEach(p => { p.content = ''; });
-    } else {
-        const ids = new Set(targets.map(p => p.identifier));
-        m.serviceSettings.prompts = m.serviceSettings.prompts.filter(p => !ids.has(p.identifier));
-        for (const entry of m.serviceSettings.prompt_order || []) {
-            if (Array.isArray(entry.order)) {
-                entry.order = entry.order.filter(e => !ids.has(e.identifier));
-            }
-        }
-    }
+    targets.forEach(p => { p.content = ''; });
 
-    await commit(m);
-    toastr.success(mode === 'clear' ? `${targets.length}개 비움` : `${targets.length}개 삭제`);
+    m.render();
+    await m.saveServiceSettings();
+    renderList();
+    toastr.success(`${targets.length}개 내용 비움`);
 }
 
 jQuery(() => {
     $('#extensions_settings2').append(html);
-    $('#pw_clear').on('click', () => run('clear'));
-    $('#pw_delete').on('click', () => run('delete'));
+
+    $('#pw_refresh').on('click', renderList);
+    $('#pw_all').on('click', () => $('#pw_list .pw-check').prop('checked', true));
+    $('#pw_none').on('click', () => $('#pw_list .pw-check').prop('checked', false));
+    $('#pw_enabled').on('click', () => {
+        $('#pw_list .pw-check').each((_, el) => $(el).prop('checked', String($(el).data('on')) === 'true'));
+    });
+    $('#pw_clear').on('click', clearSelected);
+
+    // 패널 열 때마다 최신 목록으로
+    $('#prompt_wipe_settings .inline-drawer-toggle').on('click', () => setTimeout(renderList, 0));
+    renderList();
 });
